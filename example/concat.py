@@ -1,3 +1,4 @@
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportAny=false, reportMissingTypeArgument=false, reportUnusedCallResult=false, reportUnknownLambdaType=false
 """Example demonstrating how to benchmark different numpy concatenation methods."""
 
 import numpy as np

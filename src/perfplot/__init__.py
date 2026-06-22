@@ -1,3 +1,4 @@
+# pyright: reportUnknownVariableType=false
 """Performance plots for Python code snippets."""
 
 from .__about__ import __version__

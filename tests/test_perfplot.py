@@ -1,3 +1,4 @@
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportAny=false, reportMissingTypeArgument=false, reportUnusedCallResult=false, reportUnknownLambdaType=false, reportUntypedFunctionDecorator=false
 """Unit tests for the perfplot module."""
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ def test2() -> None:
 def test3() -> None:
     """Test performance plotting with custom setup function."""
 
-    def setup(n: int) -> np.ndarray:
+    def setup(n: object) -> np.ndarray:
         if not isinstance(n, int):
             msg = "n is not an int"
             raise TypeError(msg)
