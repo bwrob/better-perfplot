@@ -461,66 +461,48 @@ class Bench:
         """
         return self
 
+    def _raise_equality_error(self, reference: object, val: object, k: int) -> None:
+        msg = (
+            "Equality check failure.\n"
+            f"{self.labels[0]}:\n"
+            f"{reference}:\n\n"
+            f"{self.labels[k]}:\n"
+            f"{val}:\n"
+        )
+        raise PerfplotError(msg)
+
+    def _eval_equality(self, r: object, v: object) -> bool | np.bool_:
+        if not self.equality_check:
+            return True
+        try:
+            return self.equality_check(r, v)
+        except TypeError as err:
+            msg = "Error in equality_check. Try setting equality_check=None."
+            raise PerfplotError(msg) from err
+
+    def _check_tuple_equality(
+        self, reference: tuple[object, ...], val: object, k: int
+    ) -> None:
+        if not isinstance(val, tuple):
+            self._raise_equality_error(reference, val, k)
+            return
+        val_tuple = cast("tuple[object, ...]", val)
+        if len(reference) != len(val_tuple):
+            self._raise_equality_error(reference, val_tuple, k)
+        for r, v in zip(reference, val_tuple, strict=False):
+            if not self._eval_equality(r, v):
+                self._raise_equality_error(reference, val_tuple, k)
+
     def _check_equality(self, reference: object, val: object, k: int) -> None:
-        """Verify that the value matches the reference object using equality_check.
-
-        Raises
-        ------
-        PerfplotError
-            If equality check fails or is invalid.
-
-        """
+        """Verify that the value matches the reference object using equality_check."""
         if not self.equality_check:
             return
         if isinstance(reference, tuple):
-            ref_tuple = cast(tuple[object, ...], reference)
-            val_tuple = cast(tuple[object, ...], val)
-            if not isinstance(val, tuple) or len(ref_tuple) != len(val_tuple):
-                msg_1 = (
-                    "Equality check failure.\n"
-                    f"{self.labels[0]}:\n"
-                    f"{reference}:\n\n"
-                    f"{self.labels[k]}:\n"
-                    f"{val}:\n"
-                )
-                raise PerfplotError(msg_1)
-            for r, v in zip(ref_tuple, val_tuple, strict=False):
-                try:
-                    eq = self.equality_check(r, v)
-                except TypeError as err:
-                    msg_0 = (
-                        "Error in equality_check. "
-                        "Try setting equality_check=None."
-                    )
-                    raise PerfplotError(msg_0) from err
-                if not eq:
-                    msg_1 = (
-                        "Equality check failure.\n"
-                        f"{self.labels[0]}:\n"
-                        f"{reference}:\n\n"
-                        f"{self.labels[k]}:\n"
-                        f"{val}:\n"
-                    )
-                    raise PerfplotError(msg_1)
-        else:
-            try:
-                is_equal = self.equality_check(reference, val)
-            except TypeError as err:
-                msg_0 = (
-                    "Error in equality_check. "
-                    "Try setting equality_check=None."
-                )
-                raise PerfplotError(msg_0) from err
-
-            if not is_equal:
-                msg_1 = (
-                    "Equality check failure.\n"
-                    f"{self.labels[0]}:\n"
-                    f"{reference}:\n\n"
-                    f"{self.labels[k]}:\n"
-                    f"{val}:\n"
-                )
-                raise PerfplotError(msg_1)
+            self._check_tuple_equality(
+                cast("tuple[object, ...]", reference), val, k
+            )
+        elif not self._eval_equality(reference, val):
+            self._raise_equality_error(reference, val, k)
 
     @staticmethod
     def _measure_kernel(
@@ -550,6 +532,32 @@ class Bench:
 
         return t_ns, val
 
+    def _get_setup_data(
+        self, k: int, n: int, default_data: tuple[object, ...]
+    ) -> tuple[object, ...]:
+        if isinstance(self.setup, list):
+            setup_res = self.setup[k](n)
+            return (
+                cast(tuple[object, ...], setup_res)
+                if isinstance(setup_res, tuple)
+                else (setup_res,)
+            )
+        return default_data
+
+    def _run_repeated_measurement(
+        self,
+        data: tuple[object, ...],
+        kernel: Callable[..., object],
+        t_ns: float,
+    ) -> float:
+        remaining_time_ns = int(self.target_time_per_measurement / si_time["ns"])
+        remaining_time_ns -= int(t_ns)
+        repeat = remaining_time_ns // int(t_ns)
+        if repeat > 0:
+            t2 = _b(data, kernel, repeat)
+            return min(t_ns, t2)
+        return t_ns
+
     def _process_kernel(
         self,
         k: int,
@@ -571,14 +579,7 @@ class Bench:
                 self.callback()
             return np.nan, None
 
-        if isinstance(self.setup, list):
-            setup_res = self.setup[k](n)
-            data = (
-                cast(tuple[object, ...], setup_res)
-                if isinstance(setup_res, tuple)
-                else (setup_res,)
-            )
-
+        data = self._get_setup_data(k, n, data)
         t_ns, val = self._measure_kernel(kernel, data)
 
         if k == 0:
@@ -586,16 +587,10 @@ class Bench:
         else:
             self._check_equality(reference, val, k)
 
-        remaining_time_ns = int(self.target_time_per_measurement / si_time["ns"])
-
         if self.max_time is not None and t_ns * si_time["ns"] > self.max_time:
             self.cutoff_reached[k] = True
 
-        remaining_time_ns -= int(t_ns)
-        repeat = remaining_time_ns // int(t_ns)
-        if repeat > 0:
-            t2 = _b(data, kernel, repeat)
-            t_ns = min(t_ns, t2)
+        t_ns = self._run_repeated_measurement(data, kernel, t_ns)
 
         if self.callback is not None:
             self.callback()
@@ -804,6 +799,15 @@ class LivePlotRunner:
         if self.show_progress and self.task2 is not None:
             self.progress.update(self.task2, advance=1)
 
+    def _determine_plot_function(self, ax: Axes) -> Callable[..., list[Line2D]]:
+        if self.logx and self.logy:
+            return cast("Callable[..., list[Line2D]]", ax.loglog)
+        if self.logx:
+            return cast("Callable[..., list[Line2D]]", ax.semilogx)
+        if self.logy:
+            return cast("Callable[..., list[Line2D]]", ax.semilogy)
+        return cast("Callable[..., list[Line2D]]", ax.plot)
+
     def start(self) -> None:
         """Start the live animation."""
         with self.progress as progress:
@@ -812,15 +816,7 @@ class LivePlotRunner:
                 self.task2 = progress.add_task("Kernels", total=len(self.kernels))
 
             fig, ax = _plt_subplots()
-
-            if self.logx and self.logy:
-                plotfun = cast("Callable[..., list[Line2D]]", ax.loglog)
-            elif self.logx:
-                plotfun = cast("Callable[..., list[Line2D]]", ax.semilogx)
-            elif self.logy:
-                plotfun = cast("Callable[..., list[Line2D]]", ax.semilogy)
-            else:
-                plotfun = cast("Callable[..., list[Line2D]]", ax.plot)
+            plotfun = self._determine_plot_function(ax)
 
             self.lines = [plotfun([], [], label=label)[0] for label in self.labels]
 
@@ -940,6 +936,20 @@ def _compute_flop(
     return np.array([flops(int(n)) for n in list(n_range)])
 
 
+def _update_progress(
+    progress: Progress,
+    *,
+    show_progress: bool,
+    task1: TaskID | None,
+    task2: TaskID | None,
+) -> None:
+    if show_progress:
+        if task1 is not None:
+            progress.update(task1, advance=1)
+        if task2 is not None:
+            progress.reset(task2)
+
+
 def _run_bench_loop(
     b: Bench,
     n_range: list[int] | list[np.ndarray] | np.ndarray,
@@ -956,12 +966,12 @@ def _run_bench_loop(
             break
 
         n_range = b.n_range
-
-        if show_progress:
-            if task1 is not None:
-                progress.update(task1, advance=1)
-            if task2 is not None:
-                progress.reset(task2)
+        _update_progress(
+            progress,
+            show_progress=show_progress,
+            task1=task1,
+            task2=task2,
+        )
     return n_range, timings_s
 
 
