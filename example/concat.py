@@ -1,3 +1,5 @@
+"""Example demonstrating how to benchmark different numpy concatenation methods."""
+
 import numpy as np
 
 import perfplot
