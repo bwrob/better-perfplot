@@ -1,4 +1,3 @@
-# ruff: noqa: DOC201
 """Unit tests for the perfplot module."""
 
 from __future__ import annotations
@@ -15,7 +14,14 @@ from perfplot._main import PerfplotData
 
 
 def kernel_c(a: np.ndarray) -> np.ndarray:
-    """Concatenate helper kernel."""
+    """Concatenate helper kernel.
+
+    Returns
+    -------
+    np.ndarray
+        The concatenated helper array.
+
+    """
     return cast(np.ndarray, np.c_[a, a])
 
 
@@ -24,7 +30,14 @@ r = [2**k for k in range(4)]
 
 
 def setup_rand(n: int) -> np.ndarray:
-    """Generate random setup array."""
+    """Generate random setup array.
+
+    Returns
+    -------
+    np.ndarray
+        Random floats array.
+
+    """
     return np.random.default_rng().random(n)
 
 
