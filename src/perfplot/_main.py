@@ -536,7 +536,8 @@ class Bench:
         self, k: int, n: int, default_data: tuple[object, ...]
     ) -> tuple[object, ...]:
         if isinstance(self.setup, list):
-            setup_res = self.setup[k](n)
+            setup_list = cast("list[Callable[[int], object]]", self.setup)
+            setup_res = setup_list[k](n)
             return (
                 cast(tuple[object, ...], setup_res)
                 if isinstance(setup_res, tuple)
