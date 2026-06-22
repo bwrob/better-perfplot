@@ -3,9 +3,7 @@ target-version = "py310"
 
 
 [lint]
-    exclude = ["examples"]
-
-    explicit-preview-rules = false
+    select = ["ALL"]
     ignore = [
         "COM812",  # missing-trailing-comma: Incompatible with formatter.
         "COM819",  # prohibited-trailing-comma: Incompatible with formatter.
@@ -15,8 +13,9 @@ target-version = "py310"
         "PLC2701", # unnecessary-literal-comprehension: Incompatible with formatter.
         "CPY001",
     ]
+    
+    explicit-preview-rules = false
     preview = true
-    select = ["ALL"]
 
 
 [format]

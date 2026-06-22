@@ -52,6 +52,7 @@ def test2() -> None:
 
 def test3() -> None:
     """Test performance plotting with custom setup function."""
+
     def setup(n: int) -> np.ndarray:
         if not isinstance(n, int):
             msg = "n is not an int"
@@ -165,6 +166,7 @@ def test_n_setups() -> None:
 
 def test_return_tuples() -> None:
     """Test benchmarking kernels that return tuple values."""
+
     def setup(n: int) -> tuple[np.ndarray, np.ndarray]:
         return np.ones(n), np.full(n + 2, 3.1)
 

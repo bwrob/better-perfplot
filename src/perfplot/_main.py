@@ -359,10 +359,7 @@ class Bench:
                 try:
                     eq = self.equality_check(r, v)
                 except TypeError as err:
-                    msg_0 = (
-                        "Error in equality_check. "
-                        "Try setting equality_check=None."
-                    )
+                    msg_0 = "Error in equality_check. Try setting equality_check=None."
                     raise PerfplotError(msg_0) from err
                 if not eq:
                     msg_1 = (
@@ -377,10 +374,7 @@ class Bench:
             try:
                 is_equal = self.equality_check(reference, val)
             except TypeError as err:
-                msg_0 = (
-                    "Error in equality_check. "
-                    "Try setting equality_check=None."
-                )
+                msg_0 = "Error in equality_check. Try setting equality_check=None."
                 raise PerfplotError(msg_0) from err
 
             if not is_equal:
