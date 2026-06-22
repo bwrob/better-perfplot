@@ -864,12 +864,39 @@ def live(
     n_range: Sequence[int] | Sequence[np.ndarray] | np.ndarray,
     **kwargs: object,
 ) -> None:
-    """Show live plot of the performance benchmark.
+    """Show a live animation plot of the performance benchmark.
+
+    Parameters
+    ----------
+    setup : Callable
+        A function preparing the input data for a given size n.
+    kernels : Sequence[Callable]
+        A sequence of functions to benchmark.
+    n_range : Sequence or np.ndarray
+        The range of input sizes to benchmark.
+    **kwargs : object
+        Optional keyword arguments:
+        labels : list of str, optional
+            The labels for the kernels in the plot.
+        xlabel : str, optional
+            Label for the x-axis.
+        target_time_per_measurement : float, default: 1.0
+            Target execution time per measurement in seconds.
+        max_time : float, optional
+            Maximum execution time allowed for benchmarking.
+        equality_check : Callable, optional
+            A function to check the outputs of the kernels.
+        show_progress : bool, default: True
+            Whether to display progress bars.
+        logx : bool or str, default: "auto"
+            Whether to use log scale for the x-axis.
+        logy : bool or str, default: "auto"
+            Whether to use log scale for the y-axis.
 
     Raises
     ------
     PerfplotValueError
-        If inputs are invalid.
+        If the inputs are invalid.
 
     """
     labels = cast(list[str] | None, kwargs.get("labels"))
@@ -982,6 +1009,33 @@ def bench(
 ) -> PerfplotData:
     """Run performance benchmark on specified kernels.
 
+    Parameters
+    ----------
+    kernels : Sequence[Callable]
+        A sequence of functions to benchmark.
+    n_range : list or np.ndarray
+        The range of input sizes to benchmark.
+    **kwargs : object
+        Optional keyword arguments:
+        setup : Callable or list of Callables, optional
+            Function(s) preparing data for a given size n.
+        labels : list of str, optional
+            The labels for the kernels.
+        equality_check : Callable, optional
+            Function to check the outputs of the kernels.
+        target_time_per_measurement : float, default: 1.0
+            Target execution time per measurement in seconds.
+        max_time : float, optional
+            Maximum execution time allowed.
+        flops : Callable, optional
+            Function returning FLOPS for a given size n.
+        show_progress : bool, default: True
+            Whether to display progress bars.
+        xlabel : str, optional
+            Label for the x-axis.
+        title : str, optional
+            Title for the plot.
+
     Returns
     -------
     PerfplotData
@@ -1056,7 +1110,44 @@ def plot(
     n_range: list[int] | list[np.ndarray] | np.ndarray,
     **kwargs: object,
 ) -> None:
-    """Plot the performance benchmark directly."""
+    """Plot the performance benchmark directly.
+
+    Parameters
+    ----------
+    kernels : Sequence[Callable]
+        A sequence of functions to benchmark.
+    n_range : list or np.ndarray
+        The range of input sizes to benchmark.
+    **kwargs : object
+        Optional keyword arguments:
+        time_unit : str, default: "s"
+            The SI time unit for the y-axis ("s", "ms", "us", "ns").
+        logx : bool or str, default: "auto"
+            Whether to use log scale for the x-axis.
+        logy : bool or str, default: "auto"
+            Whether to use log scale for the y-axis.
+        relative_to : int, optional
+            The index of the kernel to plot relative to.
+        setup : Callable or list of Callables, optional
+            Function(s) preparing data for a given size n.
+        labels : list of str, optional
+            The labels for the kernels.
+        equality_check : Callable, optional
+            Function to check the outputs of the kernels.
+        target_time_per_measurement : float, default: 1.0
+            Target execution time per measurement in seconds.
+        max_time : float, optional
+            Maximum execution time allowed.
+        flops : Callable, optional
+            Function returning FLOPS for a given size n.
+        show_progress : bool, default: True
+            Whether to display progress bars.
+        xlabel : str, optional
+            Label for the x-axis.
+        title : str, optional
+            Title for the plot.
+
+    """
     time_unit = cast(str, kwargs.pop("time_unit", "s"))
     logx = cast(str | bool, kwargs.pop("logx", "auto"))
     logy = cast(str | bool, kwargs.pop("logy", "auto"))
@@ -1076,7 +1167,44 @@ def show(
     n_range: list[int] | list[np.ndarray] | np.ndarray,
     **kwargs: object,
 ) -> None:
-    """Show the performance benchmark plot directly."""
+    """Show the performance benchmark plot directly.
+
+    Parameters
+    ----------
+    kernels : Sequence[Callable]
+        A sequence of functions to benchmark.
+    n_range : list or np.ndarray
+        The range of input sizes to benchmark.
+    **kwargs : object
+        Optional keyword arguments:
+        time_unit : str, default: "s"
+            The SI time unit for the y-axis ("s", "ms", "us", "ns").
+        logx : bool or str, default: "auto"
+            Whether to use log scale for the x-axis.
+        logy : bool or str, default: "auto"
+            Whether to use log scale for the y-axis.
+        relative_to : int, optional
+            The index of the kernel to plot relative to.
+        setup : Callable or list of Callables, optional
+            Function(s) preparing data for a given size n.
+        labels : list of str, optional
+            The labels for the kernels.
+        equality_check : Callable, optional
+            Function to check the outputs of the kernels.
+        target_time_per_measurement : float, default: 1.0
+            Target execution time per measurement in seconds.
+        max_time : float, optional
+            Maximum execution time allowed.
+        flops : Callable, optional
+            Function returning FLOPS for a given size n.
+        show_progress : bool, default: True
+            Whether to display progress bars.
+        xlabel : str, optional
+            Label for the x-axis.
+        title : str, optional
+            Title for the plot.
+
+    """
     time_unit = cast(str, kwargs.pop("time_unit", "s"))
     relative_to = cast(int | None, kwargs.pop("relative_to", None))
     logx = cast(str | bool, kwargs.pop("logx", "auto"))
@@ -1097,7 +1225,48 @@ def save(
     n_range: list[int] | list[np.ndarray] | np.ndarray,
     **kwargs: object,
 ) -> None:
-    """Save the performance benchmark plot to a file."""
+    """Save the performance benchmark plot to a file.
+
+    Parameters
+    ----------
+    filename : str or io.BytesIO
+        The target path or byte stream to save to.
+    kernels : Sequence[Callable]
+        A sequence of functions to benchmark.
+    n_range : list or np.ndarray
+        The range of input sizes to benchmark.
+    **kwargs : object
+        Optional keyword arguments:
+        transparent : bool, default: True
+            Whether the background of the saved plot is transparent.
+        time_unit : str, default: "s"
+            The SI time unit for the y-axis ("s", "ms", "us", "ns").
+        logx : bool or str, default: "auto"
+            Whether to use log scale for the x-axis.
+        logy : bool or str, default: "auto"
+            Whether to use log scale for the y-axis.
+        relative_to : int, optional
+            The index of the kernel to plot relative to.
+        setup : Callable or list of Callables, optional
+            Function(s) preparing data for a given size n.
+        labels : list of str, optional
+            The labels for the kernels.
+        equality_check : Callable, optional
+            Function to check the outputs of the kernels.
+        target_time_per_measurement : float, default: 1.0
+            Target execution time per measurement in seconds.
+        max_time : float, optional
+            Maximum execution time allowed.
+        flops : Callable, optional
+            Function returning FLOPS for a given size n.
+        show_progress : bool, default: True
+            Whether to display progress bars.
+        xlabel : str, optional
+            Label for the x-axis.
+        title : str, optional
+            Title for the plot.
+
+    """
     transparent = cast(bool, kwargs.pop("transparent", True))
     time_unit = cast(str, kwargs.pop("time_unit", "s"))
     logx = cast(str | bool, kwargs.pop("logx", "auto"))
