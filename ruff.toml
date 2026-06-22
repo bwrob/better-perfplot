@@ -1,0 +1,56 @@
+line-length    = 88
+target-version = "py310"
+
+
+[lint]
+    select = ["ALL"]
+    ignore = [
+        "COM812",  # missing-trailing-comma: Incompatible with formatter.
+        "COM819",  # prohibited-trailing-comma: Incompatible with formatter.
+        "D203",    # one-blank-line-before-class: Incompatible with D211.
+        "D213",    # multi-line-summary-second-line: Incompatible with D212.
+        "TC006",   # runtime-cast-value: Prone to typos in string casts.
+        "PLC2701", # unnecessary-literal-comprehension: Incompatible with formatter.
+        "CPY001",
+        "PLR0913", # too-many-arguments
+        "PLR0917", # too-many-positional-arguments
+        "PLR0912", # too-many-branches
+        "PLR0915", # too-many-statements
+        "PLR0914", # too-many-locals
+        "PLR1702", # too-many-nested-blocks
+        "C901",    # complex-structure
+        "PLR2004", # magic-value-comparison
+        "FBT001",  # boolean-type-hint-positional-argument
+        "FBT002",  # boolean-default-value-positional-argument
+        "TD",      # todo-rules
+        "FIX",     # fixme/todo-rules
+        "EM",      # flake8-errmsg
+        "TRY",     # tryceratops
+        "ANN401",  # any-type
+        "PLW0717", # too-many-statements-in-try-clause
+    ]
+
+    
+    preview = true
+    explicit-preview-rules = false
+
+[lint.per-file-ignores]
+"tests/**/*.py" = [
+    "S101",    # assert
+    "D",       # docstrings
+    "ANN",     # annotations
+    "INP001",  # implicit namespace package
+    "PLC0415", # import outside top level
+    "ERA001",  # commented-out code
+    "NPY002",  # numpy legacy random
+]
+
+"example/**/*.py" = [
+    "D",       # docstrings
+    "INP001",  # implicit namespace package
+    "ANN",     # annotations
+]
+
+[format]
+    docstring-code-format = true
+

@@ -3,7 +3,7 @@ import numpy as np
 import perfplot
 
 
-def test_live():
+def test_live() -> None:
     kernels = [lambda a: np.c_[a, a]]
     r = [2**k for k in range(4)]
 

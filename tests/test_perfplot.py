@@ -7,7 +7,7 @@ kernels = [lambda a: np.c_[a, a]]
 r = [2**k for k in range(4)]
 
 
-def test0():
+def test0() -> None:
     perfplot.show(
         setup=np.random.rand,
         kernels=kernels,
@@ -17,7 +17,7 @@ def test0():
     )
 
 
-def test1():
+def test1() -> None:
     perfplot.show(
         setup=np.random.rand,
         kernels=kernels,
@@ -29,18 +29,17 @@ def test1():
     )
 
 
-def test2():
-    out = perfplot.bench(
+def test2() -> None:
+    perfplot.bench(
         setup=np.random.rand,
         kernels=kernels,
         labels=["c_"],
         n_range=r,
         xlabel="len(a)",
     )
-    print(out)
 
 
-def test3():
+def test3() -> None:
     def setup(n):
         assert isinstance(n, int)
         return np.random.rand(n)
@@ -56,13 +55,13 @@ def test3():
     )
 
 
-def test_no_labels():
+def test_no_labels() -> None:
     perfplot.plot(setup=np.random.rand, kernels=kernels, n_range=r, xlabel="len(a)")
 
 
 # (expected_unit, time in nanoseconds, expected_timing, time_unit) format
 @pytest.mark.parametrize(
-    "exp_unit, time_ns, time_unit",
+    ("exp_unit", "time_ns", "time_unit"),
     [
         # Dealing w/ edge-case when timing < nanosecond
         # ("ns", 0.125, "auto"),
@@ -76,7 +75,7 @@ def test_no_labels():
         ("s", 1e9, "s"),
     ],
 )
-def test_automatic_scale(exp_unit, time_ns, time_unit):
+def test_automatic_scale(exp_unit, time_ns, time_unit) -> None:
     import re
 
     import matplotlib.pyplot as plt
@@ -106,7 +105,7 @@ def test_automatic_scale(exp_unit, time_ns, time_unit):
     assert plot_unit == exp_unit
 
 
-def test_save():
+def test_save() -> None:
     perfplot.save(
         "out.png",
         setup=np.random.rand,
@@ -117,7 +116,7 @@ def test_save():
     )
 
 
-def test_flops():
+def test_flops() -> None:
     perfplot.show(
         setup=np.random.rand,
         kernels=kernels,
@@ -128,16 +127,16 @@ def test_flops():
     )
 
 
-def test_no_setup():
+def test_no_setup() -> None:
     perfplot.show(kernels=[], n_range=r)
 
 
-def test_n_setups():
+def test_n_setups() -> None:
     setups = [np.random.rand] * len(kernels)
     perfplot.show(setup=setups, kernels=kernels, n_range=r)
 
 
-def test_return_tuples():
+def test_return_tuples() -> None:
     def setup(n):
         return np.ones(n), np.full(n + 2, 3.1)
 

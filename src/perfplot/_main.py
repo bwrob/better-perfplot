@@ -3,24 +3,28 @@ from __future__ import annotations
 import io
 import time
 import timeit
-from typing import Callable
 
 try:
     # Python 3.8+
     from typing import Literal
 except ImportError:
-    from typing_extensions import Literal
+    from typing import Literal
 
-import matplotlib.animation as animation
+from typing import TYPE_CHECKING, Any
+
 import matplotlib.pyplot as plt
 import matplotx
 import numpy as np
 import numpy.typing as npt
+from matplotlib import animation
 from rich.console import Console
 from rich.progress import Progress
 from rich.table import Table
 
 from ._exceptions import PerfplotError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 plt.style.use(matplotx.styles.duftify(matplotx.styles.tab20r))
 
@@ -33,7 +37,7 @@ si_time = {
 }
 
 
-def default_equality_check(a, b):
+def default_equality_check(a: Any, b: Any) -> bool | np.bool_:
     if isinstance(a, str):
         return a == b
 
@@ -41,23 +45,35 @@ def default_equality_check(a, b):
 
 
 def _auto_time_unit(time_s: float) -> str:
-    """Automatically obtains a readable unit at which to plot :py:attr:`timings` of the
-    benchmarking process. This is accomplished by converting the minimum measured
+    """Automatically obtains a readable time unit.
+
+    This is accomplished by converting the minimum measured
     execution time into SI second and iterating over the plausible SI time units (s, ms,
     us, ns) to find the first one whose magnitude is smaller than the minimum execution
     time.
 
-    :rtype: str
-
     .. note::
         This is the same algorithm used by the timeit module
+
+    Returns
+    -------
+    str
+        The time unit abbreviation.
+
+    Raises
+    ------
+    ValueError
+        If the time unit cannot be determined.
+
     """
     # Converting minimum timing into seconds from nanoseconds
     time_unit = None
-    for time_unit, magnitude in si_time.items():
+    for unit, magnitude in si_time.items():
         if time_s >= magnitude:
+            time_unit = unit
             break
-    assert time_unit is not None
+    if time_unit is None:
+        raise ValueError("Could not determine time unit")
     return time_unit
 
 
@@ -65,12 +81,12 @@ class PerfplotData:
     def __init__(
         self,
         n_range: list[int],
-        timings_s,
-        flop,
+        timings_s: np.ndarray,
+        flop: np.ndarray | None,
         labels: list[str],
         xlabel: str | None,
         title: str | None,
-    ):
+    ) -> None:
         self.n_range = np.asarray(n_range)
         self.timings_s = timings_s
         self.flop = flop
@@ -78,13 +94,13 @@ class PerfplotData:
         self.xlabel = xlabel
         self.title = title
 
-    def plot(  # noqa: C901
+    def plot(
         self,
         time_unit: str = "s",
         relative_to: int | None = None,
         logx: str | bool = "auto",
         logy: str | bool = "auto",
-    ):
+    ) -> None:
         if logx == "auto":
             # Check if the x values are approximately equally spaced in log
             if np.any(self.n_range <= 0):
@@ -97,12 +113,7 @@ class PerfplotData:
                 logx = np.all(np.abs(rel_diff) <= 0.1)
 
         if logy == "auto":
-            if relative_to is not None:
-                logy = False
-            elif self.flop is not None:
-                logy = False
-            else:
-                logy = logx
+            logy = False if relative_to is not None or self.flop is not None else logx
 
         if logx and logy:
             plotfun = plt.loglog
@@ -119,8 +130,8 @@ class PerfplotData:
                 # Allowed values: ("s", "ms", "us", "ns", "auto")
                 if time_unit == "auto":
                     time_unit = _auto_time_unit(np.min(self.timings_s))
-                else:
-                    assert time_unit in si_time, "Provided `time_unit` is not valid"
+                elif time_unit not in si_time:
+                    raise ValueError(f"Provided `time_unit` '{time_unit}' is not valid")
 
                 scaled_timings = self.timings_s / si_time[time_unit]
                 ylabel = f"Runtime [{time_unit}]"
@@ -128,7 +139,7 @@ class PerfplotData:
                 scaled_timings = self.timings_s / self.timings_s[relative_to]
                 ylabel = f"Runtime\nrelative to {self.labels[relative_to]}"
 
-            for t, label in zip(scaled_timings, self.labels):
+            for t, label in zip(scaled_timings, self.labels, strict=False):
                 plotfun(self.n_range, t, label=label)
 
             matplotx.ylabel_top(ylabel)
@@ -140,7 +151,7 @@ class PerfplotData:
                 flops = self.timings_s[relative_to] / self.timings_s
                 plt.title(f"FLOPS relative to {self.labels[relative_to]}")
 
-            for fl, label in zip(flops, self.labels):
+            for fl, label in zip(flops, self.labels, strict=False):
                 plotfun(self.n_range, fl, label=label)
 
         if self.xlabel:
@@ -152,22 +163,28 @@ class PerfplotData:
 
         matplotx.line_labels()
 
-    def show(self, **kwargs):
+    def show(self, **kwargs: Any) -> None:
         self.plot(**kwargs)
         plt.show()
 
-    def save(self, filename, transparent=True, bbox_inches="tight", **kwargs):
+    def save(
+        self,
+        filename: str | io.BytesIO,
+        transparent: bool = True,
+        bbox_inches: str = "tight",
+        **kwargs: Any,
+    ) -> None:
         self.plot(**kwargs)
         plt.savefig(filename, transparent=transparent, bbox_inches=bbox_inches)
         plt.close()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         table = Table(show_header=True)
         table.add_column("n")
         for label in self.labels:
             table.add_column(label)
 
-        for n, t in zip(self.n_range, self.timings_s.T):
+        for n, t in zip(self.n_range, self.timings_s.T, strict=False):
             lst = [str(n)] + [str(tt) for tt in t]
             table.add_row(*lst)
 
@@ -181,16 +198,16 @@ class PerfplotData:
 class Bench:
     def __init__(
         self,
-        setup,
-        kernels,
-        equality_check,
-        n_range,
-        target_time_per_measurement,
-        max_time,
-        labels,
-        cutoff_reached,
-        callback=None,
-    ):
+        setup: Callable | list[Callable] | None,
+        kernels: list[Callable],
+        equality_check: Callable | None,
+        n_range: list[int] | np.ndarray,
+        target_time_per_measurement: float,
+        max_time: float | None,
+        labels: list[str],
+        cutoff_reached: np.ndarray,
+        callback: Callable[[], None] | None = None,
+    ) -> None:
         self.setup = setup
         self.kernels = kernels
         self.equality_check = equality_check
@@ -199,7 +216,8 @@ class Bench:
         # n[...] = something_else.
         # That is useful if you want to plot the graphs against something else than the
         # input n.
-        assert len(np.asarray(n_range).shape) == 1
+        if len(np.asarray(n_range).shape) != 1:
+            raise ValueError("n_range must be a 1D array-like object")
         self.n_range = [np.array(item) for item in n_range]
         self.target_time_per_measurement = target_time_per_measurement
         self.max_time = max_time
@@ -209,10 +227,10 @@ class Bench:
 
         self.idx = 0
 
-    def __iter__(self):
+    def __iter__(self) -> Bench:
         return self
 
-    def __next__(self):
+    def __next__(self) -> np.ndarray:
         if self.idx >= len(self.n_range):
             raise StopIteration
 
@@ -255,37 +273,55 @@ class Bench:
             t_ns = t1_ns - t0_ns
 
             if t_ns == 0:
-                raise RuntimeError("Measured 0 ns for a function call. Try again?")
+                msg = "Measured 0 ns for a function call. Try again?"
+                raise RuntimeError(msg)
 
             if self.equality_check:
                 if k == 0:
                     reference = val
                 else:
-                    try:
-                        if isinstance(reference, tuple):
-                            assert isinstance(val, tuple)
-                            assert len(reference) == len(val)
-                            is_equal = True
-                            for r, v in zip(reference, val):
-                                if not self.equality_check(r, v):
-                                    is_equal = False
-                                    break
-                        else:
-                            is_equal = self.equality_check(reference, val)
-                    except TypeError:
-                        raise PerfplotError(
-                            "Error in equality_check. "
-                            + "Try setting equality_check=None."
-                        )
-                    else:
-                        if not is_equal:
-                            raise PerfplotError(
+                    if isinstance(reference, tuple):
+                        if not isinstance(val, tuple) or len(reference) != len(val):
+                            msg_1 = (
                                 "Equality check failure.\n"
-                                + f"{self.labels[0]}:\n"
-                                + f"{reference}:\n\n"
-                                + f"{self.labels[k]}:\n"
-                                + f"{val}:\n"
+                                f"{self.labels[0]}:\n"
+                                f"{reference}:\n\n"
+                                f"{self.labels[k]}:\n"
+                                f"{val}:\n"
                             )
+                            raise PerfplotError(msg_1)
+                        is_equal = True
+                        for r, v in zip(reference, val, strict=False):
+                            try:
+                                eq = self.equality_check(r, v)
+                            except TypeError as err:
+                                msg_0 = (
+                                    "Error in equality_check. "
+                                    "Try setting equality_check=None."
+                                )
+                                raise PerfplotError(msg_0) from err
+                            if not eq:
+                                is_equal = False
+                                break
+                    else:
+                        try:
+                            is_equal = self.equality_check(reference, val)
+                        except TypeError as err:
+                            msg_0 = (
+                                "Error in equality_check. "
+                                "Try setting equality_check=None."
+                            )
+                            raise PerfplotError(msg_0) from err
+
+                    if not is_equal:
+                        msg_1 = (
+                            "Equality check failure.\n"
+                            f"{self.labels[0]}:\n"
+                            f"{reference}:\n\n"
+                            f"{self.labels[k]}:\n"
+                            f"{val}:\n"
+                        )
+                        raise PerfplotError(msg_1)
 
             # First try with one repetition only.
             remaining_time_ns = int(self.target_time_per_measurement / si_time["ns"])
@@ -306,7 +342,7 @@ class Bench:
         return np.array(timings) * 1.0e-9
 
 
-def _b(data, kernel: Callable, repeat: int):
+def _b(data: tuple, kernel: Callable, repeat: int) -> float:
     # Make sure that the statement is executed at least so often that the timing exceeds
     # 10 times the resolution of the clock. `number` is larger than 1 only for the
     # fastest computations. Hardly ever happens.
@@ -333,9 +369,9 @@ def _b(data, kernel: Callable, repeat: int):
         max_factor = 100
         factor = max_factor
         if min_timing_ns > 0:
-            # The next expression is
-            #   min(max_factor, required_timing_ns / min_timing_ns + allowance)
-            # with avoiding division by 0 if min_timing_ns is too small.
+            # The next expression mathematically represents the minimum of max_factor
+            # and (required_timing_ns / min_timing_ns + allowance),
+            # avoiding division by 0 if min_timing_ns is too small.
             factor = (
                 required_timing_ns / min_timing_ns + allowance
                 if min_timing_ns > required_timing_ns / (max_factor - allowance)
@@ -344,7 +380,8 @@ def _b(data, kernel: Callable, repeat: int):
 
         number = int(factor * number) + 1
 
-    assert tm is not None
+    if tm is None:
+        raise RuntimeError("tm is None")
     # Only return the minimum time; everything else just measures how slow the system
     # can go.
     return np.min(tm)
@@ -362,12 +399,13 @@ def live(
     show_progress: bool = True,
     logx: Literal["auto"] | bool = "auto",
     logy: Literal["auto"] | bool = "auto",
-):
+) -> None:
     if labels is None:
         labels = [k.__name__ for k in kernels]
 
     # for data type of n_range, see above
-    assert len(np.asarray(n_range).shape) == 1
+    if len(np.asarray(n_range).shape) != 1:
+        raise ValueError("n_range must be a 1D array-like object")
     n_range = [np.array(item) for item in n_range]
 
     if logx == "auto":
@@ -391,8 +429,8 @@ def live(
             task1 = progress.add_task("Overall", total=len(n_range))
             task2 = progress.add_task("Kernels", total=len(kernels))
 
-        def init():
-            for line, yd in zip(lines, ydata):
+        def init() -> list:
+            for line, yd in zip(lines, ydata, strict=False):
                 line.set_data(xdata, yd)
             return lines
 
@@ -407,22 +445,18 @@ def live(
         else:
             plotfun = ax.plot
 
-        lines = []
-        for label in labels:
-            lines.append(plotfun([], [], label=label)[0])
+        lines = [plotfun([], [], label=label)[0] for label in labels]
 
         ax.legend()
         matplotx.ylabel_top("Runtime [s]")
         if xlabel:
             ax.set_xlabel(xlabel)
         xdata = []
-        ydata = []
-        for _ in range(len(kernels)):
-            ydata.append([])
+        ydata = [[] for _ in range(len(kernels))]
 
-        def run(data):
+        def run(data: np.ndarray) -> list:
             # update the data
-            for t, yd in zip(data, ydata):
+            for t, yd in zip(data, ydata, strict=False):
                 yd.append(t)
 
             xdata = n_range[: len(ydata[0])]
@@ -436,7 +470,7 @@ def live(
 
             ax.figure.canvas.draw()
 
-            for line, yd in zip(lines, ydata):
+            for line, yd in zip(lines, ydata, strict=False):
                 line.set_data(xdata, yd)
 
             if show_progress:
@@ -444,7 +478,7 @@ def live(
                 progress.reset(task2)
             return lines
 
-        def callback():
+        def callback() -> None:
             if show_progress:
                 progress.update(task2, advance=1)
 
@@ -465,7 +499,6 @@ def live(
             fig, run, bench, interval=10, init_func=init, repeat=False
         )
 
-        # anim.save("anim.gif", fps=5)
         plt.show()
 
 
@@ -481,7 +514,7 @@ def bench(
     max_time: float | None = None,
     equality_check: Callable | None = default_equality_check,
     show_progress: bool = True,
-):
+) -> PerfplotData:
     if labels is None:
         labels = [k.__name__ for k in kernels]
 
@@ -495,38 +528,38 @@ def bench(
 
     # inner iterator
     with Progress() as progress:
+        if show_progress:
+            task1 = progress.add_task("Overall", total=len(n_range))
+            task2 = progress.add_task("Kernels", total=len(kernels))
+
+        def callback() -> None:
+            if show_progress and task2 is not None:
+                progress.update(task2, advance=1)
+
+        b = Bench(
+            setup,
+            kernels,
+            equality_check,
+            n_range,
+            target_time_per_measurement,
+            max_time,
+            labels,
+            cutoff_reached,
+            callback=callback,
+        )
+
+        i = 0
         try:
-            if show_progress:
-                task1 = progress.add_task("Overall", total=len(n_range))
-                task2 = progress.add_task("Kernels", total=len(kernels))
-
-            def callback():
-                if show_progress:
-                    assert task2 is not None
-                    progress.update(task2, advance=1)
-
-            b = Bench(
-                setup,
-                kernels,
-                equality_check,
-                n_range,
-                target_time_per_measurement,
-                max_time,
-                labels,
-                cutoff_reached,
-                callback=callback,
-            )
-
             for i in range(len(n_range)):
                 timings_s[i] = next(b)
-                # override n_rane in case it got overridden in next()
+                # override n_range in case it got overridden in next()
                 n_range = b.n_range
 
                 if show_progress:
-                    assert task1 is not None
-                    assert task2 is not None
-                    progress.update(task1, advance=1)
-                    progress.reset(task2)
+                    if task1 is not None:
+                        progress.update(task1, advance=1)
+                    if task2 is not None:
+                        progress.reset(task2)
 
         except KeyboardInterrupt:
             timings_s = timings_s[:i]
@@ -537,13 +570,13 @@ def bench(
 
 # For backward compatibility:
 def plot(
-    *args,
+    *args: Any,
     time_unit: str = "s",
     logx: Literal["auto"] | bool = "auto",
     logy: Literal["auto"] | bool = "auto",
     relative_to: int | None = None,
-    **kwargs,
-):
+    **kwargs: Any,
+) -> None:
     out = bench(*args, **kwargs)
     out.plot(
         time_unit=time_unit,
@@ -554,13 +587,13 @@ def plot(
 
 
 def show(
-    *args,
+    *args: Any,
     time_unit: str = "s",
     relative_to: int | None = None,
     logx: bool | Literal["auto"] = "auto",
     logy: bool | Literal["auto"] = "auto",
-    **kwargs,
-):
+    **kwargs: Any,
+) -> None:
     out = bench(*args, **kwargs)
     out.show(
         time_unit=time_unit,
@@ -571,15 +604,15 @@ def show(
 
 
 def save(
-    filename,
-    transparent=True,
-    *args,
+    filename: str | io.BytesIO,
+    transparent: bool = True,
+    *args: Any,
     time_unit: str = "s",
     logx: bool | Literal["auto"] = "auto",
     logy: bool | Literal["auto"] = "auto",
     relative_to: int | None = None,
-    **kwargs,
-):
+    **kwargs: Any,
+) -> None:
     out = bench(*args, **kwargs)
     out.save(
         filename,
