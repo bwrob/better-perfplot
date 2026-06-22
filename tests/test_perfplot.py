@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
-from typing import cast
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -209,4 +212,101 @@ def test_return_tuples() -> None:
         setup=setup,
         kernels=[times, times_reversed],
         n_range=[2**k for k in range(3)],
+    )
+
+
+def test_lookup_benchmark() -> None:
+    """Test lookup performance benchmarking for list vs set."""
+    def setup_list(n: int) -> list[int]:
+        return list(range(n))
+
+    def setup_set(n: int) -> set[int]:
+        return set(range(n))
+
+    def list_lookup(lst: list[int]) -> bool:
+        return -1 in lst
+
+    def set_lookup(st: set[int]) -> bool:
+        return -1 in st
+
+    perfplot.show(
+        setup=[setup_list, setup_set],
+        kernels=[list_lookup, set_lookup],
+        labels=["list", "set"],
+        n_range=[2**k for k in range(2, 6)],
+        xlabel="Number of elements",
+    )
+
+
+def test_sum_benchmark() -> None:
+    """Test performance benchmarking for row vs col matrix summation."""
+    def sum_rows(a: np.ndarray) -> np.ndarray:
+        return np.sum(a, axis=1)
+
+    def sum_cols(a: np.ndarray) -> np.ndarray:
+        return np.sum(a, axis=0)
+
+    def setup_2d(n: int) -> np.ndarray:
+        return np.random.default_rng().random((n, n))
+
+    perfplot.show(
+        setup=setup_2d,
+        kernels=[sum_rows, sum_cols],
+        labels=["sum rows", "sum cols"],
+        n_range=[2**k for k in range(2, 6)],
+        xlabel="n",
+        equality_check=None,
+    )
+
+
+def test_square_benchmark() -> None:
+    """Test performance benchmarking for squaring array elements."""
+    def exp_operator(a: np.ndarray) -> np.ndarray:
+        return a**2
+
+    def np_square(a: np.ndarray) -> np.ndarray:
+        return np.square(a)
+
+    def list_comprehension_sq(a: np.ndarray) -> list[float]:
+        return [x**2 for x in cast(list[float], a.tolist())]
+
+    def setup_1d(n: int) -> np.ndarray:
+        return np.random.default_rng().random(n)
+
+    perfplot.show(
+        setup=setup_1d,
+        kernels=[exp_operator, np_square, list_comprehension_sq],
+        labels=["a ** 2", "np.square(a)", "[x**2 for x in a]"],
+        n_range=[2**k for k in range(2, 6)],
+        xlabel="Number of elements",
+        equality_check=None,
+    )
+
+
+def test_filter_benchmark() -> None:
+    """Test performance benchmarking for filtering array elements."""
+    threshold = 0.5
+
+    def boolean_indexing(a: np.ndarray) -> np.ndarray:
+        return a[a > threshold]
+
+    def np_where(a: np.ndarray) -> np.ndarray:
+        indices = cast(
+            "Callable[..., tuple[np.ndarray, ...]]", np.where
+        )(a > threshold)
+        return a[indices]
+
+    def list_comprehension_filter(a: np.ndarray) -> list[float]:
+        return [x for x in cast(list[float], a.tolist()) if x > threshold]
+
+    def setup_1d(n: int) -> np.ndarray:
+        return np.random.default_rng().random(n)
+
+    perfplot.show(
+        setup=setup_1d,
+        kernels=[boolean_indexing, np_where, list_comprehension_filter],
+        labels=["boolean indexing", "np.where", "list comprehension"],
+        n_range=[2**k for k in range(2, 6)],
+        xlabel="Number of elements",
+        equality_check=None,
     )
