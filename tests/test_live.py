@@ -1,5 +1,6 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportAny=false, reportMissingTypeArgument=false, reportUnusedCallResult=false, reportUnknownLambdaType=false
 """Unit tests for live plotting functionality."""
+
+from typing import cast
 
 import numpy as np
 
@@ -8,11 +9,17 @@ import perfplot
 
 def test_live() -> None:
     """Test running the live plot feature."""
-    kernels = [lambda a: np.c_[a, a]]
+    def kernel(a: np.ndarray) -> np.ndarray:
+        return cast(np.ndarray, np.c_[a, a])
+
+    def setup(n: int) -> np.ndarray:
+        return np.random.default_rng().random(n)
+
+    kernels = [kernel]
     r = [2**k for k in range(4)]
 
     perfplot.live(
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup,
         kernels=kernels,
         labels=["c_"],
         n_range=r,

@@ -1,9 +1,10 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportAny=false, reportMissingTypeArgument=false, reportUnusedCallResult=false, reportUnknownLambdaType=false, reportUntypedFunctionDecorator=false
+# ruff: noqa: DOC201
 """Unit tests for the perfplot module."""
 
 from __future__ import annotations
 
 import re
+from typing import cast
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -12,14 +13,25 @@ import pytest
 import perfplot
 from perfplot._main import PerfplotData
 
-kernels = [lambda a: np.c_[a, a]]
+
+def kernel_c(a: np.ndarray) -> np.ndarray:
+    """Concatenate helper kernel."""
+    return cast(np.ndarray, np.c_[a, a])
+
+
+kernels = [kernel_c]
 r = [2**k for k in range(4)]
+
+
+def setup_rand(n: int) -> np.ndarray:
+    """Generate random setup array."""
+    return np.random.default_rng().random(n)
 
 
 def test0() -> None:
     """Test performance plotting with default parameters."""
     perfplot.show(
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup_rand,
         kernels=kernels,
         labels=["c_"],
         n_range=r,
@@ -30,7 +42,7 @@ def test0() -> None:
 def test1() -> None:
     """Test performance plotting with log scales."""
     perfplot.show(
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup_rand,
         kernels=kernels,
         labels=["c_"],
         n_range=r,
@@ -42,8 +54,8 @@ def test1() -> None:
 
 def test2() -> None:
     """Test bench command with random data."""
-    perfplot.bench(
-        setup=lambda n: np.random.default_rng().random(n),
+    _ = perfplot.bench(
+        setup=setup_rand,
         kernels=kernels,
         labels=["c_"],
         n_range=r,
@@ -74,7 +86,7 @@ def test3() -> None:
 def test_no_labels() -> None:
     """Test plot when no labels are explicitly supplied."""
     perfplot.plot(
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup_rand,
         kernels=kernels,
         n_range=r,
         xlabel="len(a)",
@@ -134,7 +146,7 @@ def test_save() -> None:
     """Test saving a performance plot to disk."""
     perfplot.save(
         "out.png",
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup_rand,
         kernels=kernels,
         n_range=r,
         xlabel="len(a)",
@@ -144,13 +156,16 @@ def test_save() -> None:
 
 def test_flops() -> None:
     """Test performance plotting with flops counter."""
+    def flops_count(n: int) -> float:
+        return float(n)
+
     perfplot.show(
-        setup=lambda n: np.random.default_rng().random(n),
+        setup=setup_rand,
         kernels=kernels,
         labels=["c_"],
         n_range=r,
         xlabel="len(a)",
-        flops=lambda n: n,
+        flops=flops_count,
     )
 
 
@@ -161,7 +176,7 @@ def test_no_setup() -> None:
 
 def test_n_setups() -> None:
     """Test show command with multiple setups."""
-    setups = [lambda n: np.random.default_rng().random(n)] * len(kernels)
+    setups = [setup_rand] * len(kernels)
     perfplot.show(setup=setups, kernels=kernels, n_range=r)
 
 

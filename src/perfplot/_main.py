@@ -1,13 +1,13 @@
 """Performance plotting module for Python code snippets."""
 
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportUnknownParameterType=false, reportAny=false, reportMissingTypeArgument=false, reportUnusedCallResult=false, reportUnknownLambdaType=false, reportExplicitAny=false, reportImplicitOverride=false, reportMissingTypeStubs=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportMissingTypeStubs=false, reportAny=false, reportImplicitOverride=false, reportUnusedCallResult=false
 
 from __future__ import annotations
 
 import io
 import time
 import timeit
-from typing import TYPE_CHECKING, Any, Literal, final
+from typing import TYPE_CHECKING, Literal, cast, final
 
 import matplotlib.pyplot as plt
 import matplotx
@@ -15,13 +15,13 @@ import numpy as np
 import numpy.typing as npt
 from matplotlib import animation
 from rich.console import Console
-from rich.progress import Progress
+from rich.progress import Progress, TaskID
 from rich.table import Table
 
 from ._exceptions import PerfplotError, PerfplotRuntimeError, PerfplotValueError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from matplotlib.lines import Line2D
 
@@ -100,11 +100,18 @@ def _auto_time_unit(time_s: float) -> str:
 class PerfplotData:
     """Container for performance benchmark data."""
 
+    n_range: npt.NDArray[np.float64]
+    timings_s: npt.NDArray[np.float64]
+    flop: npt.NDArray[np.float64] | None
+    labels: list[str]
+    xlabel: str | None
+    title: str | None
+
     def __init__(  # noqa: PLR0913, PLR0917
         self,
         n_range: list[int] | list[np.ndarray] | np.ndarray,
-        timings_s: np.ndarray,
-        flop: np.ndarray | None,
+        timings_s: npt.NDArray[np.float64],
+        flop: npt.NDArray[np.float64] | None,
         labels: list[str],
         xlabel: str | None,
         title: str | None,
@@ -210,7 +217,17 @@ class PerfplotData:
     def _plot_flops(
         self, plotfun: Callable[..., list[Line2D]], relative_to: int | None
     ) -> None:
-        """Plot the FLOPS computed."""
+        """Plot the FLOPS computed.
+
+        Raises
+        ------
+        PerfplotError
+            If flops are not defined.
+
+        """
+        if self.flop is None:
+            msg = "flops is not defined"
+            raise PerfplotError(msg)
         if relative_to is None:
             flops = self.flop / self.timings_s
             plt.title("FLOPS")
@@ -250,21 +267,41 @@ class PerfplotData:
 
         matplotx.line_labels()
 
-    def show(self, **kwargs: Any) -> None:  # noqa: ANN401
+    def show(
+        self,
+        time_unit: str = "s",
+        relative_to: int | None = None,
+        *,
+        logx: str | bool = "auto",
+        logy: str | bool = "auto",
+    ) -> None:
         """Show the performance plot."""
-        self.plot(**kwargs)
+        self.plot(
+            time_unit=time_unit,
+            relative_to=relative_to,
+            logx=logx,
+            logy=logy,
+        )
         plt.show()
 
-    def save(
+    def save(  # noqa: PLR0913
         self,
         filename: str | io.BytesIO,
         *,
         transparent: bool = True,
         bbox_inches: str = "tight",
-        **kwargs: Any,  # noqa: ANN401
+        time_unit: str = "s",
+        relative_to: int | None = None,
+        logx: str | bool = "auto",
+        logy: str | bool = "auto",
     ) -> None:
         """Save the performance plot to a file."""
-        self.plot(**kwargs)
+        self.plot(
+            time_unit=time_unit,
+            relative_to=relative_to,
+            logx=logx,
+            logy=logy,
+        )
         plt.savefig(filename, transparent=transparent, bbox_inches=bbox_inches)
         plt.close()
 
@@ -296,16 +333,27 @@ class PerfplotData:
 class Bench:
     """Iterator to execute the benchmark steps."""
 
+    setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None
+    kernels: Sequence[Callable[..., object]]
+    equality_check: Callable[[object, object], bool | np.bool_] | None
+    n_range: list[np.ndarray]
+    target_time_per_measurement: float
+    max_time: float | None
+    labels: list[str]
+    cutoff_reached: npt.NDArray[np.bool_]
+    callback: Callable[[], None] | None
+    idx: int
+
     def __init__(  # noqa: PLR0913, PLR0917
         self,
-        setup: Callable[[int], object] | list[Callable[[int], object]] | None,
-        kernels: list[Callable[..., object]],
+        setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None,
+        kernels: Sequence[Callable[..., object]],
         equality_check: Callable[[object, object], bool | np.bool_] | None,
         n_range: list[int] | list[np.ndarray] | np.ndarray,
         target_time_per_measurement: float,
         max_time: float | None,
         labels: list[str],
-        cutoff_reached: np.ndarray,
+        cutoff_reached: npt.NDArray[np.bool_],
         callback: Callable[[], None] | None = None,
     ) -> None:
         """Initialize the Bench iterator.
@@ -568,11 +616,29 @@ def _b(data: tuple[object, ...], kernel: Callable[..., object], repeat: int) -> 
 class LivePlotRunner:
     """Class to manage running the live animation plot."""
 
+    setup: Callable[[int], object]
+    kernels: Sequence[Callable[..., object]]
+    n_range: list[np.ndarray]
+    labels: list[str]
+    xlabel: str | None
+    target_time_per_measurement: float
+    max_time: float | None
+    equality_check: Callable[[object, object], bool | np.bool_] | None
+    show_progress: bool
+    logx: bool
+    logy: bool
+    progress: Progress
+    task1: TaskID | None
+    task2: TaskID | None
+    xdata: list[np.ndarray]
+    ydata: list[list[float]]
+    lines: list[Line2D]
+
     def __init__(  # noqa: PLR0913
         self,
         *,
         setup: Callable[[int], object],
-        kernels: list[Callable[..., object]],
+        kernels: Sequence[Callable[..., object]],
         n_range: list[np.ndarray],
         labels: list[str],
         xlabel: str | None,
@@ -584,26 +650,24 @@ class LivePlotRunner:
         logy: bool,
     ) -> None:
         """Initialize the LivePlotRunner."""
-        self.setup: Callable[[int], object] = setup
-        self.kernels: list[Callable[..., object]] = kernels
-        self.n_range: list[np.ndarray] = n_range
-        self.labels: list[str] = labels
-        self.xlabel: str | None = xlabel
-        self.target_time_per_measurement: float = target_time_per_measurement
-        self.max_time: float | None = max_time
-        self.equality_check: (
-            Callable[[object, object], bool | np.bool_] | None
-        ) = equality_check
-        self.show_progress: bool = show_progress
-        self.logx: bool = logx
-        self.logy: bool = logy
+        self.setup = setup
+        self.kernels = kernels
+        self.n_range = n_range
+        self.labels = labels
+        self.xlabel = xlabel
+        self.target_time_per_measurement = target_time_per_measurement
+        self.max_time = max_time
+        self.equality_check = equality_check
+        self.show_progress = show_progress
+        self.logx = logx
+        self.logy = logy
 
-        self.progress: Progress = Progress()
+        self.progress = Progress()
         self.task1 = None
         self.task2 = None
-        self.xdata: list[np.ndarray] = []
-        self.ydata: list[list[float]] = [[] for _ in range(len(kernels))]
-        self.lines: list[Line2D] = []
+        self.xdata = []
+        self.ydata = [[] for _ in range(len(kernels))]
+        self.lines = []
 
     def init(self) -> list[Line2D]:
         """Initialize lines for animation.
@@ -676,10 +740,10 @@ class LivePlotRunner:
 
             self.lines = [plotfun([], [], label=label)[0] for label in self.labels]
 
-            ax.legend()
+            _ = ax.legend()
             matplotx.ylabel_top("Runtime [s]")
             if self.xlabel:
-                ax.set_xlabel(self.xlabel)
+                _ = ax.set_xlabel(self.xlabel)
 
             bench_obj = Bench(
                 self.setup,
@@ -702,7 +766,7 @@ class LivePlotRunner:
 def _live_plot_impl(  # noqa: PLR0913
     *,
     setup: Callable[[int], object],
-    kernels: list[Callable[..., object]],
+    kernels: Sequence[Callable[..., object]],
     n_range: list[np.ndarray],
     labels: list[str],
     xlabel: str | None,
@@ -732,8 +796,8 @@ def _live_plot_impl(  # noqa: PLR0913
 
 def live(  # noqa: PLR0913
     setup: Callable[[int], object],
-    kernels: list[Callable[..., object]],
-    n_range: npt.ArrayLike,
+    kernels: Sequence[Callable[..., object]],
+    n_range: Sequence[int] | Sequence[np.ndarray] | np.ndarray,
     *,
     labels: list[str] | None = None,
     xlabel: str | None = None,
@@ -761,13 +825,15 @@ def live(  # noqa: PLR0913
     if len(n_range_arr.shape) != 1:
         msg = "n_range must be a 1D array-like object"
         raise PerfplotValueError(msg)
-    n_range_list = [np.array(item) for item in n_range_arr]
+    n_range_list: list[np.ndarray] = [
+        np.array(item) for item in cast(list[object], n_range_arr.tolist())
+    ]
 
     if logx == "auto":
         if any(n <= 0 for n in n_range_list):
             logx = False
         else:
-            log_n_range = np.log(n_range_list)
+            log_n_range = cast(npt.NDArray[np.float64], np.log(n_range_list))
             diff = log_n_range - np.linspace(
                 log_n_range[0], log_n_range[-1], len(log_n_range)
             )
@@ -792,10 +858,10 @@ def live(  # noqa: PLR0913
 
 
 def bench(  # noqa: PLR0913, C901
-    kernels: list[Callable[..., object]],
-    n_range: list[int] | list[np.ndarray],
+    kernels: Sequence[Callable[..., object]],
+    n_range: list[int] | list[np.ndarray] | np.ndarray,
     *,
-    setup: Callable[[int], object] | list[Callable[[int], object]] | None = None,
+    setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None = None,
     flops: Callable[[int], float] | None = None,
     labels: list[str] | None = None,
     xlabel: str | None = None,
@@ -818,8 +884,14 @@ def bench(  # noqa: PLR0913, C901
     if labels is None:
         labels = [k.__name__ for k in kernels]
 
-    timings_s = np.full((len(n_range), len(kernels)), np.nan)
-    cutoff_reached = np.zeros(len(kernels), dtype=bool)
+    timings_s = cast(
+        npt.NDArray[np.float64],
+        np.full((len(n_range), len(kernels)), np.nan),
+    )
+    cutoff_reached = cast(
+        npt.NDArray[np.bool_],
+        np.zeros(len(kernels), dtype=bool),
+    )
 
     if flops is None:
         flop = None
@@ -872,16 +944,40 @@ def bench(  # noqa: PLR0913, C901
 
 
 # For backward compatibility:
-def plot(
-    *args: Any,  # noqa: ANN401
+def plot(  # noqa: PLR0913
+    kernels: Sequence[Callable[..., object]],
+    n_range: list[int] | list[np.ndarray] | np.ndarray,
+    *,
+    setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None = None,
+    flops: Callable[[int], float] | None = None,
+    labels: list[str] | None = None,
+    xlabel: str | None = None,
+    title: str | None = None,
+    target_time_per_measurement: float = 1.0,
+    max_time: float | None = None,
+    equality_check: (
+        Callable[[object, object], bool | np.bool_] | None
+    ) = default_equality_check,
+    show_progress: bool = True,
     time_unit: str = "s",
     logx: Literal["auto"] | bool = "auto",
     logy: Literal["auto"] | bool = "auto",
     relative_to: int | None = None,
-    **kwargs: Any,  # noqa: ANN401
 ) -> None:
     """Plot the performance benchmark directly."""
-    out = bench(*args, **kwargs)
+    out = bench(
+        kernels=kernels,
+        n_range=n_range,
+        setup=setup,
+        flops=flops,
+        labels=labels,
+        xlabel=xlabel,
+        title=title,
+        target_time_per_measurement=target_time_per_measurement,
+        max_time=max_time,
+        equality_check=equality_check,
+        show_progress=show_progress,
+    )
     out.plot(
         time_unit=time_unit,
         logx=logx,
@@ -890,16 +986,40 @@ def plot(
     )
 
 
-def show(
-    *args: Any,  # noqa: ANN401
+def show(  # noqa: PLR0913
+    kernels: Sequence[Callable[..., object]],
+    n_range: list[int] | list[np.ndarray] | np.ndarray,
+    *,
+    setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None = None,
+    flops: Callable[[int], float] | None = None,
+    labels: list[str] | None = None,
+    xlabel: str | None = None,
+    title: str | None = None,
+    target_time_per_measurement: float = 1.0,
+    max_time: float | None = None,
+    equality_check: (
+        Callable[[object, object], bool | np.bool_] | None
+    ) = default_equality_check,
+    show_progress: bool = True,
     time_unit: str = "s",
     relative_to: int | None = None,
     logx: bool | Literal["auto"] = "auto",
     logy: bool | Literal["auto"] = "auto",
-    **kwargs: Any,  # noqa: ANN401
 ) -> None:
     """Show the performance benchmark plot directly."""
-    out = bench(*args, **kwargs)
+    out = bench(
+        kernels=kernels,
+        n_range=n_range,
+        setup=setup,
+        flops=flops,
+        labels=labels,
+        xlabel=xlabel,
+        title=title,
+        target_time_per_measurement=target_time_per_measurement,
+        max_time=max_time,
+        equality_check=equality_check,
+        show_progress=show_progress,
+    )
     out.show(
         time_unit=time_unit,
         relative_to=relative_to,
@@ -910,16 +1030,40 @@ def show(
 
 def save(  # noqa: PLR0913
     filename: str | io.BytesIO,
-    *args: Any,  # noqa: ANN401
+    kernels: Sequence[Callable[..., object]],
+    n_range: list[int] | list[np.ndarray] | np.ndarray,
+    *,
+    setup: Callable[[int], object] | Sequence[Callable[[int], object]] | None = None,
+    flops: Callable[[int], float] | None = None,
+    labels: list[str] | None = None,
+    xlabel: str | None = None,
+    title: str | None = None,
+    target_time_per_measurement: float = 1.0,
+    max_time: float | None = None,
+    equality_check: (
+        Callable[[object, object], bool | np.bool_] | None
+    ) = default_equality_check,
+    show_progress: bool = True,
     transparent: bool = True,
     time_unit: str = "s",
     logx: bool | Literal["auto"] = "auto",
     logy: bool | Literal["auto"] = "auto",
     relative_to: int | None = None,
-    **kwargs: Any,  # noqa: ANN401
 ) -> None:
     """Save the performance benchmark plot to a file."""
-    out = bench(*args, **kwargs)
+    out = bench(
+        kernels=kernels,
+        n_range=n_range,
+        setup=setup,
+        flops=flops,
+        labels=labels,
+        xlabel=xlabel,
+        title=title,
+        target_time_per_measurement=target_time_per_measurement,
+        max_time=max_time,
+        equality_check=equality_check,
+        show_progress=show_progress,
+    )
     out.save(
         filename,
         transparent=transparent,
